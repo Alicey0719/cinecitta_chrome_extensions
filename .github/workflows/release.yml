@@ -58,9 +58,9 @@ jobs:
 
       - name: Pack CRX
         if: steps.keycheck.outputs.has_key == 'true'
-        uses: cardinalby/webext-buildtools-pack-crx-action@v2
+        uses: cardinalby/webext-buildtools-chrome-crx-action@v2
         with:
-          extensionDir: build
+          zipFilePath: ${{ steps.meta.outputs.zip }}
           privateKey: ${{ secrets.EXTENSION_PRIVATE_KEY }}
           crxFilePath: ${{ steps.meta.outputs.crx }}
 
