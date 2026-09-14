@@ -1,2 +1,5 @@
 .claude/
 *.pem
+*.crx
+_private/
+build/

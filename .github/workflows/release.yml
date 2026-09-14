@@ -1,0 +1,88 @@
+name: Release Extension
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get version and build tag
+        id: meta
+        run: |
+          VERSION=$(jq -r '.version' manifest.json)
+          DATE=$(date +'%Y%m%d')
+          TAG="v${VERSION}-${DATE}"
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "date=${DATE}" >> $GITHUB_OUTPUT
+          echo "tag=${TAG}" >> $GITHUB_OUTPUT
+          echo "zip=cinecitta-mypage-mod-${TAG}.zip" >> $GITHUB_OUTPUT
+          echo "crx=cinecitta-mypage-mod-${TAG}.crx" >> $GITHUB_OUTPUT
+
+      - name: Check tag does not already exist
+        run: |
+          if git ls-remote --tags origin | grep -q "refs/tags/${{ steps.meta.outputs.tag }}$"; then
+            echo "::error::Tag ${{ steps.meta.outputs.tag }} already exists. Bump the version in manifest.json."
+            exit 1
+          fi
+
+      - name: Prepare build dir
+        run: |
+          mkdir -p build
+          jq 'del(.key)' manifest.json > build/manifest.json
+          cp content.js content.css build/
+          cp -r popup icons build/
+
+      - name: Create ZIP
+        run: |
+          cd build && zip -r "../${{ steps.meta.outputs.zip }}" .
+
+      - name: Check for private key
+        id: keycheck
+        env:
+          EXTENSION_PRIVATE_KEY: ${{ secrets.EXTENSION_PRIVATE_KEY }}
+        run: |
+          if [ -n "${EXTENSION_PRIVATE_KEY}" ]; then
+            echo "has_key=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_key=false" >> $GITHUB_OUTPUT
+            echo "::notice::EXTENSION_PRIVATE_KEY secret is not set; skipping CRX build."
+          fi
+
+      - name: Pack CRX
+        if: steps.keycheck.outputs.has_key == 'true'
+        uses: cardinalby/webext-buildtools-pack-crx-action@v2
+        with:
+          extensionDir: build
+          privateKey: ${{ secrets.EXTENSION_PRIVATE_KEY }}
+          crxFilePath: ${{ steps.meta.outputs.crx }}
+
+      - name: Push tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag ${{ steps.meta.outputs.tag }}
+          git push origin ${{ steps.meta.outputs.tag }}
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_CRX: ${{ steps.keycheck.outputs.has_key }}
+          ZIP: ${{ steps.meta.outputs.zip }}
+          CRX: ${{ steps.meta.outputs.crx }}
+        run: |
+          ASSETS=("${ZIP}")
+          if [ "${HAS_CRX}" = "true" ] && [ -f "${CRX}" ]; then
+            ASSETS+=("${CRX}")
+          fi
+          gh release create "${{ steps.meta.outputs.tag }}" \
+            --title "Cinecitta Mypage Mod v${{ steps.meta.outputs.version }} (${{ steps.meta.outputs.date }})" \
+            --generate-notes \
+            "${ASSETS[@]}"

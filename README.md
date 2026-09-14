@@ -95,6 +95,24 @@ cinecitta_chrome_extensions/
     └── popup.css      ポップアップスタイル
 ```
 
+## リリース
+
+`main` への push で GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)) が自動的に:
+
+1. `manifest.json` の `version` と日付から `v{version}-{YYYYMMDD}` タグを作成
+2. `manifest.json` の `key` フィールドを除去した Chrome Web Store 用 ZIP を生成
+3. Secret `EXTENSION_PRIVATE_KEY` が設定されていれば、同じ鍵で `.crx` も生成
+4. タグを push し、ZIP（と CRX）を添付した GitHub Release を作成
+
+同一 version で同日に再 push すると tag 重複でジョブが失敗するので、リリースするときは
+`manifest.json` の `version` を bump する必要があります。
+
+初回セットアップで必要な GitHub 設定:
+
+- **Secret**: Settings → Secrets and variables → Actions → `EXTENSION_PRIVATE_KEY` に
+  `.pem` の中身をそのまま貼り付け（未設定でも ZIP のみで Release は作成される）
+- **Workflow permissions**: Settings → Actions → General → "Read and write permissions"
+
 ## バージョン
 
-`0.0.1` — 初版
+`0.0.2` — 現行
